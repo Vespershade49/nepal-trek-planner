@@ -11,7 +11,15 @@ SOURCES += \
     mainwindow.cpp
 
 HEADERS += \
-    mainwindow.h
+    Routeoptimizer.h \
+    backend.h \
+    budgetcalculator.h \
+    data.h \
+    emergencyinfo.h \
+    mainwindow.h \
+    touristspot.h \
+    trekroute.h \
+    userprofile.h
 
 FORMS += \
     mainwindow.ui
