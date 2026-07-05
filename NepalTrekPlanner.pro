@@ -16,6 +16,7 @@ HEADERS += \
     budgetcalculator.h \
     data.h \
     emergencyinfo.h \
+    filemanager.h \
     mainwindow.h \
     touristspot.h \
     trekroute.h \

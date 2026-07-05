@@ -1,4 +1,3 @@
-
 #ifndef BACKEND_H
 #define BACKEND_H
 
@@ -7,11 +6,12 @@
 #include "userprofile.h"
 #include "emergencyinfo.h"
 #include "budgetcalculator.h"
+#include "filemanager.h"
 #include <vector>
 #include <map>
 #include <string>
 #include <algorithm>
-    using namespace std;
+using namespace std;
 
 class Backend {
 public:
@@ -20,6 +20,7 @@ public:
     map<string, vector<TouristSpot>>  spotsByCategory;
     map<string, EmergencyInfo>        emergencyByRegion;
     BudgetCalculator                  budgetCalc;
+    FileManager                       fileManager;
 
     // ── Add data ──────────────────────────────────────────────
     void addTouristSpot(TouristSpot spot) {
@@ -118,6 +119,16 @@ public:
     {
         return budgetCalc.getBreakdown(route, spots, days,
                                        accommodationType, numberOfPeople);
+    }
+
+    // ── Itinerary Save/Load (NEW) ─────────────────────────────
+    // The UI just calls these two - it never touches file I/O directly.
+    bool saveItinerary(string itineraryText, string timestamp) {
+        return fileManager.saveItinerary(itineraryText, timestamp);
+    }
+
+    string loadItineraries() {
+        return fileManager.loadItineraries();
     }
 };
 
