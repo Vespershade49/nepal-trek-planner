@@ -1,5 +1,5 @@
 QT += widgets
-
+QT += sql
 CONFIG += c++17
 
 # You can make your code fail to compile if it uses deprecated APIs.
@@ -18,6 +18,7 @@ HEADERS += \
     emergencyinfo.h \
     filemanager.h \
     mainwindow.h \
+    mysqlmanager.h \
     touristspot.h \
     trekroute.h \
     userprofile.h
