@@ -138,6 +138,7 @@ private:
     void populateBookingsTable(const std::vector<BookingDetail>& bookings);
     void populateGuidesTable(const std::vector<Guide>& guides);
     void populateReviewsTable(const std::vector<Review>& reviews);
+    void styleTable(QTableWidget *table); // adds padding/spacing so tables don't look cramped
 };
 
 #endif // MAINWINDOW_H

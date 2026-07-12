@@ -14,7 +14,7 @@
 #include "bookingdetail.h"
 #include "review.h"
 
-    using namespace std;
+using namespace std;
 
 // Simple pair of (user_id, name) for populating "book as" dropdowns
 struct UserRow {
@@ -71,9 +71,7 @@ public:
         return true;
     }
 
-    // ═══════════════════════════════════════════════════════════
     // TREKS — used for Plan a Trek / Budget Calculator
-    // ═══════════════════════════════════════════════════════════
     std::vector<TrekRoute> fetchTrekRoutes() {
         std::vector<TrekRoute> routes;
         if (!connect()) return routes;
@@ -98,9 +96,7 @@ public:
         return routes;
     }
 
-    // ═══════════════════════════════════════════════════════════
     // USERS — for the "book as" dropdown
-    // ═══════════════════════════════════════════════════════════
     std::vector<UserRow> fetchUsers() {
         std::vector<UserRow> users;
         if (!connect()) return users;
@@ -111,9 +107,7 @@ public:
         return users;
     }
 
-    // ═══════════════════════════════════════════════════════════
     // GUIDES table
-    // ═══════════════════════════════════════════════════════════
     std::vector<Guide> fetchGuides() {
         std::vector<Guide> guides;
         if (!connect()) return guides;
@@ -135,9 +129,7 @@ public:
         return guides;
     }
 
-    // ═══════════════════════════════════════════════════════════
     // PERMITS table — filtered by trek
-    // ═══════════════════════════════════════════════════════════
     std::vector<Permit> fetchPermits(int trekId) {
         std::vector<Permit> permits;
         if (!connect()) return permits;
@@ -171,9 +163,7 @@ public:
         return 0;
     }
 
-    // ═══════════════════════════════════════════════════════════
     // BOOKINGS — uses View_Booking_Details (a real MySQL VIEW)
-    // ═══════════════════════════════════════════════════════════
     std::vector<BookingDetail> fetchBookingDetails() {
         std::vector<BookingDetail> bookings;
         if (!connect()) return bookings;
@@ -217,32 +207,91 @@ public:
             return make_pair(-1, 0.0);
         }
 
-        // Drain any remaining result sets from the CALL so the connection
-        // is clean before we run our own queries below.
-        while (query.nextResult()) {}
-        query.finish(); // fully releases the connection for the next queries
-
-        // Don't rely on the stored procedure's own SELECT result - some
-        // MySQL driver builds don't expose it reliably through CALL.
-        // Fetch the new booking's ID and cost with simple separate queries.
+        // Try to find and read a SELECT result produced by the stored procedure.
+        // Some drivers return an initial non-select "OK", so we loop over result sets.
         int newId = -1;
-        QSqlQuery idQuery;
-        if (!idQuery.exec("SELECT LAST_INSERT_ID()"))
-            qDebug() << "createBooking: LAST_INSERT_ID query failed -" << idQuery.lastError().text();
-        else if (idQuery.next())
-            newId = idQuery.value(0).toInt();
+        double cost = 0.0;
+        bool gotRow = false;
 
-        double cost = 0;
-        QSqlQuery costQuery;
-        costQuery.prepare("SELECT fn_calculate_total_cost(?, ?)");
-        costQuery.addBindValue(trekId);
-        costQuery.addBindValue(numPeople);
-        if (!costQuery.exec())
-            qDebug() << "createBooking: cost query failed -" << costQuery.lastError().text();
-        else if (costQuery.next())
-            cost = costQuery.value(0).toDouble();
+        while (true) {
+            if (query.isActive() && query.isSelect()) {
+                // Read the first row if available
+                if (query.next()) {
+                    QVariant vId = query.value(0);
+                    QVariant vCost = query.value(1);
+                    if (!vId.isNull()) newId = vId.toInt();
+                    if (!vCost.isNull()) cost = vCost.toDouble();
+                    gotRow = true;
+                }
+                // Consume remaining rows in this result set (if any)
+                while (query.next()) {}
+                // After finishing this result set, we can break and drain below
+                break;
+            }
+            // Move to next result set (returns false when no more)
+            if (!query.nextResult())
+                break;
+        }
 
-        qDebug() << "createBooking: success - id=" << newId << "cost=" << cost;
+        // Drain any further result sets on the CALL to leave the connection clean.
+        while (query.nextResult()) {}
+        query.finish();
+
+        if (gotRow) {
+            qDebug() << "createBooking: success - id=" << newId << "cost=" << cost;
+            return make_pair(newId, cost);
+        }
+
+        // If stored procedure didn't return a usable SELECT row, run fallback queries
+        // on a fresh temporary connection to avoid any 'commands out of sync' issues.
+        QString tempConnName;
+        static int tempConnCounter = 0;
+        tempConnName = QString("temp_mysql_conn_%1").arg(++tempConnCounter);
+
+        {
+            // Create and open temporary connection
+            QSqlDatabase tempDb = QSqlDatabase::addDatabase("QMYSQL", tempConnName);
+            tempDb.setHostName(db.hostName());
+            tempDb.setUserName(db.userName());
+            tempDb.setPassword(db.password());
+            tempDb.setDatabaseName(db.databaseName());
+
+            if (!tempDb.open()) {
+                qDebug() << "createBooking: fallback temp connection failed -" << tempDb.lastError().text();
+                // remove connection handle
+                QSqlDatabase::removeDatabase(tempConnName);
+                return make_pair(-1, 0.0);
+            }
+
+            // Run LAST_INSERT_ID on the temporary connection
+            {
+                QSqlQuery idQuery(tempDb);
+                if (!idQuery.exec("SELECT LAST_INSERT_ID()")) {
+                    qDebug() << "createBooking: LAST_INSERT_ID query failed -" << idQuery.lastError().text();
+                } else if (idQuery.next()) {
+                    newId = idQuery.value(0).toInt();
+                }
+            }
+
+            // Run cost function on the temporary connection
+            {
+                QSqlQuery costQuery(tempDb);
+                costQuery.prepare("SELECT fn_calculate_total_cost(?, ?)");
+                costQuery.addBindValue(trekId);
+                costQuery.addBindValue(numPeople);
+                if (!costQuery.exec()) {
+                    qDebug() << "createBooking: cost query failed -" << costQuery.lastError().text();
+                } else if (costQuery.next()) {
+                    cost = costQuery.value(0).toDouble();
+                }
+            }
+
+            // Close and remove temporary connection (ensure queries are out of scope)
+            tempDb.close();
+        }
+        QSqlDatabase::removeDatabase(tempConnName);
+
+        qDebug() << "createBooking: fallback - id=" << newId << "cost=" << cost;
         return make_pair(newId, cost);
     }
 
@@ -274,9 +323,7 @@ public:
         return query.exec();
     }
 
-    // ═══════════════════════════════════════════════════════════
     // REVIEWS table
-    // ═══════════════════════════════════════════════════════════
     std::vector<Review> fetchReviews(int trekId) {
         std::vector<Review> reviews;
         if (!connect()) return reviews;
@@ -328,9 +375,7 @@ public:
         return true;
     }
 
-    // ═══════════════════════════════════════════════════════════
     // LOGIN / SIGN UP - uses the same Users table
-    // ═══════════════════════════════════════════════════════════
 
     // Checks email + password against the Users table.
     // Returns a UserRow with userId = -1 if login failed.

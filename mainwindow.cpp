@@ -69,6 +69,7 @@ QWidget* MainWindow::setupSpotsTab()
     filterRow->addWidget(searchSpotsBtn);
 
     spotsTable = new QTableWidget;
+    styleTable(spotsTable);
     spotsTable->setColumnCount(6);
     spotsTable->setHorizontalHeaderLabels(
         {"Name", "Location", "Category", "Best Time", "Entry Fee (NPR)", "Description"});
@@ -160,6 +161,7 @@ QWidget* MainWindow::setupTrekTab()
     form->addRow(findTrekBtn);
 
     treksTable = new QTableWidget;
+    styleTable(treksTable);
     treksTable->setColumnCount(7);
     treksTable->setHorizontalHeaderLabels(
         {"Name", "Days", "Difficulty", "Max Altitude (m)", "Cost (NPR)", "Best Season", "Permit Required"});
@@ -544,6 +546,7 @@ QWidget* MainWindow::setupBookingsTab()
     int bookingUserIndex = bookingUserCombo->findData(currentUserId);
     if (bookingUserIndex >= 0)
         bookingUserCombo->setCurrentIndex(bookingUserIndex);
+    bookingUserCombo->setEnabled(false); // you can only book as yourself, not another user
 
     bookingTrekCombo = new QComboBox;
     for (const TrekRoute &t : backend.trekRoutes)
@@ -573,6 +576,7 @@ QWidget* MainWindow::setupBookingsTab()
     QVBoxLayout *bookingsListLayout = new QVBoxLayout(bookingsListGroup);
 
     bookingsTable = new QTableWidget;
+    styleTable(bookingsTable);
     bookingsTable->setMinimumHeight(180);
     bookingsTable->setColumnCount(10);
     bookingsTable->setHorizontalHeaderLabels(
@@ -608,6 +612,7 @@ QWidget* MainWindow::setupBookingsTab()
     QGroupBox *guidesGroup = new QGroupBox("Guides");
     QVBoxLayout *guidesLayout = new QVBoxLayout(guidesGroup);
     guidesTable = new QTableWidget;
+    styleTable(guidesTable);
     guidesTable->setMinimumHeight(140);
     guidesTable->setColumnCount(6);
     guidesTable->setHorizontalHeaderLabels(
@@ -630,6 +635,7 @@ QWidget* MainWindow::setupBookingsTab()
     reviewTrekRow->addWidget(loadReviewsBtn);
 
     reviewsTable = new QTableWidget;
+    styleTable(reviewsTable);
     reviewsTable->setMinimumHeight(140);
     reviewsTable->setColumnCount(4);
     reviewsTable->setHorizontalHeaderLabels({"User", "Rating", "Comment", "Date"});
@@ -640,6 +646,10 @@ QWidget* MainWindow::setupBookingsTab()
     reviewUserCombo = new QComboBox;
     for (const UserRow &u : mysqlManager.fetchUsers())
         reviewUserCombo->addItem(QString::fromStdString(u.name), u.userId);
+    int reviewUserIndex = reviewUserCombo->findData(currentUserId);
+    if (reviewUserIndex >= 0)
+        reviewUserCombo->setCurrentIndex(reviewUserIndex);
+    reviewUserCombo->setEnabled(false); // you can only review as yourself, not another user
     reviewRatingSpin = new QSpinBox;
     reviewRatingSpin->setRange(1, 5);
     reviewRatingSpin->setValue(5);
@@ -722,6 +732,17 @@ void MainWindow::populateReviewsTable(const std::vector<Review>& reviews)
     reviewsTable->resizeColumnsToContents();
 }
 
+void MainWindow::styleTable(QTableWidget *table)
+{
+    // Gives every table breathing room instead of text crammed edge-to-edge.
+    table->setStyleSheet(
+        "QTableWidget::item { padding: 8px; }"
+        "QHeaderView::section { padding: 8px; font-weight: bold; }"
+        );
+    table->verticalHeader()->setDefaultSectionSize(34); // taller rows
+    table->setAlternatingRowColors(true);
+}
+
 void MainWindow::onCreateBooking()
 {
     int userId = bookingUserCombo->currentData().toInt();
@@ -755,10 +776,12 @@ void MainWindow::onConfirmBooking()
     }
     int bookingId = bookingsTable->item(row, 0)->text().toInt();
     bool ok = mysqlManager.confirmBooking(bookingId);
-    if (ok)
+    if (ok) {
         populateBookingsTable(mysqlManager.fetchBookingDetails());
-    else
+        QMessageBox::information(this, "Confirmed", QString("Booking #%1 confirmed.").arg(bookingId));
+    } else {
         QMessageBox::warning(this, "Failed", "Could not confirm booking.");
+    }
 }
 
 void MainWindow::onCancelBooking()
@@ -769,11 +792,23 @@ void MainWindow::onCancelBooking()
         return;
     }
     int bookingId = bookingsTable->item(row, 0)->text().toInt();
+
+    // Confirm before cancelling - this changes real data, so make sure
+    // it wasn't an accidental click.
+    int choice = QMessageBox::question(this, "Cancel Booking",
+                                       QString("Cancel booking #%1? This calls sp_cancel_booking and cannot be undone.").arg(bookingId),
+                                       QMessageBox::Yes | QMessageBox::No);
+
+    if (choice != QMessageBox::Yes)
+        return;
+
     bool ok = mysqlManager.cancelBooking(bookingId);
-    if (ok)
+    if (ok) {
         populateBookingsTable(mysqlManager.fetchBookingDetails());
-    else
+        QMessageBox::information(this, "Cancelled", QString("Booking #%1 cancelled.").arg(bookingId));
+    } else {
         QMessageBox::warning(this, "Failed", "Could not cancel booking.");
+    }
 }
 
 void MainWindow::onAssignGuide()
