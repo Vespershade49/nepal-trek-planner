@@ -12,17 +12,19 @@
 #include <QListWidget>
 #include <QTextEdit>
 #include <QLabel>
+#include <QDateEdit>
 #include <vector>
 
 #include "backend.h"
 #include "Routeoptimizer.h"
+#include "mysqlmanager.h"
 
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
 
 public:
-    MainWindow(QWidget *parent = nullptr);
+    MainWindow(int userId = 0, QString userName = "Guest", QWidget *parent = nullptr);
     ~MainWindow();
 
 private slots:
@@ -33,8 +35,19 @@ private slots:
     void onShowEmergency();
     void onSaveItinerary();
     void onLoadItineraries();
+    void onCreateBooking();
+    void onRefreshBookings();
+    void onConfirmBooking();
+    void onCancelBooking();
+    void onAssignGuide();
+    void onLoadReviews();
+    void onSubmitReview();
 
 private:
+    // ── Logged-in user (from LoginDialog) ──────────────────────
+    int     currentUserId;
+    QString currentUserName;
+
     // ── Core backend objects (your logic, untouched) ──────────
     Backend backend;
     RouteOptimizer routeOptimizer;
@@ -66,6 +79,13 @@ private:
     QPushButton    *saveItineraryBtn;
     QPushButton    *loadItinerariesBtn;
 
+    // Remembers the last calculated budget so the Save button can
+    // build a real Itinerary + Transaction records (matches ER diagram)
+    bool                 hasCalculatedBudget = false;
+    TrekRoute            lastSelectedTrek;
+    std::vector<TouristSpot> lastSelectedSpots;
+    double               lastTotalCost = 0;
+
     // ---- Tab 4: Route Optimizer (Dijkstra) ----
     QComboBox      *startCityCombo;
     QComboBox      *destCityCombo;
@@ -77,16 +97,47 @@ private:
     QPushButton    *showEmergencyBtn;
     QTextEdit      *emergencyResultText;
 
+    // ---- Tab 6: Bookings (MySQL - Users/Guides/Bookings/Permits/Reviews) ----
+    MySqlManager   mysqlManager;
+
+    QComboBox      *bookingUserCombo;
+    QComboBox      *bookingTrekCombo;
+    QDateEdit      *bookingDateEdit;
+    QSpinBox       *bookingPeopleSpin;
+    QPushButton    *createBookingBtn;
+    QLabel         *bookingResultLabel;
+
+    QTableWidget   *bookingsTable;
+    QPushButton    *refreshBookingsBtn;
+    QPushButton    *confirmBookingBtn;
+    QPushButton    *cancelBookingBtn;
+    QComboBox      *assignGuideCombo;
+    QPushButton    *assignGuideBtn;
+
+    QTableWidget   *guidesTable;
+
+    QComboBox      *reviewsTrekCombo;
+    QPushButton    *loadReviewsBtn;
+    QTableWidget   *reviewsTable;
+    QComboBox      *reviewUserCombo;
+    QSpinBox       *reviewRatingSpin;
+    QLineEdit      *reviewCommentEdit;
+    QPushButton    *submitReviewBtn;
+
     // Build each tab, return the finished page widget
     QWidget* setupSpotsTab();
     QWidget* setupTrekTab();
     QWidget* setupBudgetTab();
     QWidget* setupRouteTab();
     QWidget* setupEmergencyTab();
+    QWidget* setupBookingsTab();
 
     // Helpers
     void populateSpotsTable(const std::vector<TouristSpot>& spots);
     void populateTreksTable(const std::vector<TrekRoute>& treks);
+    void populateBookingsTable(const std::vector<BookingDetail>& bookings);
+    void populateGuidesTable(const std::vector<Guide>& guides);
+    void populateReviewsTable(const std::vector<Review>& reviews);
 };
 
 #endif // MAINWINDOW_H

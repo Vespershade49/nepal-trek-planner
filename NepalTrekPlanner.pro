@@ -13,12 +13,18 @@ SOURCES += \
 HEADERS += \
     Routeoptimizer.h \
     backend.h \
+    bookingdetail.h \
     budgetcalculator.h \
     data.h \
     emergencyinfo.h \
     filemanager.h \
+    guide.h \
+    itinerary.h \
+    logindialog.h \
     mainwindow.h \
     mysqlmanager.h \
+    permit.h \
+    review.h \
     touristspot.h \
     trekroute.h \
     userprofile.h

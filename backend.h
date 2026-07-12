@@ -1,16 +1,17 @@
 #ifndef BACKEND_H
 #define BACKEND_H
-
 #include "touristspot.h"
 #include "trekroute.h"
 #include "userprofile.h"
 #include "emergencyinfo.h"
 #include "budgetcalculator.h"
-#include "filemanager.h"
+#include "filemanager.h"          // for saving/loading itineraries to a text file
+#include "itinerary.h"            // matches the proposal's ER diagram
 #include <vector>
 #include <map>
 #include <string>
 #include <algorithm>
+#include <QString>
 using namespace std;
 
 class Backend {
@@ -20,7 +21,9 @@ public:
     map<string, vector<TouristSpot>>  spotsByCategory;
     map<string, EmergencyInfo>        emergencyByRegion;
     BudgetCalculator                  budgetCalc;
-    FileManager                       fileManager;
+    FileManager                       fileManager;      // handles saving/loading itineraries
+    vector<Itinerary>                 itineraries;      // matches ER diagram
+    int                                nextItineraryId = 1;
 
     // ── Add data ──────────────────────────────────────────────
     void addTouristSpot(TouristSpot spot) {
@@ -121,14 +124,40 @@ public:
                                        accommodationType, numberOfPeople);
     }
 
-    // ── Itinerary Save/Load (NEW) ─────────────────────────────
-    // The UI just calls these two - it never touches file I/O directly.
+    // ── Itinerary Save/Load (backed by a plain text file) ─────
+    // The UI just calls these two functions - it has no idea
+    // whether it's a text file or a database underneath.
     bool saveItinerary(string itineraryText, string timestamp) {
         return fileManager.saveItinerary(itineraryText, timestamp);
     }
 
     string loadItineraries() {
         return fileManager.loadItineraries();
+    }
+
+    // ── Itinerary Creation (NEW) ───────────────────────────────
+    // Matches the proposal's ER diagram exactly:
+    // "Itinerary contains one TrekRoute and one-or-more TouristSpots,
+    //  resolved through Transaction."
+    Itinerary createItinerary(
+        int userId,
+        TrekRoute trek,
+        vector<TouristSpot> spots,
+        double totalCost,
+        string createdDate)
+    {
+        Itinerary itinerary(nextItineraryId, userId, totalCost, createdDate);
+        nextItineraryId++;
+
+        // One Transaction linking the itinerary to its trek
+        itinerary.addTransaction(trek.trekId, "trek");
+
+        // One Transaction per tourist spot the user picked
+        for (const TouristSpot &spot : spots)
+            itinerary.addTransaction(spot.spotId, "spot");
+
+        itineraries.push_back(itinerary);
+        return itinerary;
     }
 };
 
