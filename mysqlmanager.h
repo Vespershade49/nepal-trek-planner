@@ -217,30 +217,26 @@ public:
             return make_pair(-1, 0.0);
         }
 
-        // Drain any remaining result sets from the CALL so the connection
-        // is clean before we run our own queries below.
-        while (query.nextResult()) {}
-        query.finish(); // fully releases the connection for the next queries
+        // Some MySQL driver builds return an initial "OK" result before the
+        // stored procedure's SELECT. Move forward until we find a SELECT result.
+        skipToResultSet(query);
 
-        // Don't rely on the stored procedure's own SELECT result - some
-        // MySQL driver builds don't expose it reliably through CALL.
-        // Fetch the new booking's ID and cost with simple separate queries.
         int newId = -1;
-        QSqlQuery idQuery;
-        if (!idQuery.exec("SELECT LAST_INSERT_ID()"))
-            qDebug() << "createBooking: LAST_INSERT_ID query failed -" << idQuery.lastError().text();
-        else if (idQuery.next())
-            newId = idQuery.value(0).toInt();
+        double cost = 0.0;
 
-        double cost = 0;
-        QSqlQuery costQuery;
-        costQuery.prepare("SELECT fn_calculate_total_cost(?, ?)");
-        costQuery.addBindValue(trekId);
-        costQuery.addBindValue(numPeople);
-        if (!costQuery.exec())
-            qDebug() << "createBooking: cost query failed -" << costQuery.lastError().text();
-        else if (costQuery.next())
-            cost = costQuery.value(0).toDouble();
+        if (query.isSelect()) {
+            // Expecting stored procedure to SELECT: LAST_INSERT_ID(), v_total_cost
+            if (query.next()) {
+                QVariant vId = query.value(0);
+                QVariant vCost = query.value(1);
+                if (!vId.isNull()) newId = vId.toInt();
+                if (!vCost.isNull()) cost = vCost.toDouble();
+            }
+        }
+
+        // Drain any remaining result sets so connection is clean for next use
+        while (query.nextResult()) {}
+        query.finish();
 
         qDebug() << "createBooking: success - id=" << newId << "cost=" << cost;
         return make_pair(newId, cost);
