@@ -207,6 +207,7 @@ public:
             return make_pair(-1, 0.0);
         }
 
+<<<<<<< HEAD
         // Try to find and read a SELECT result produced by the stored procedure.
         // Some drivers return an initial non-select "OK", so we loop over result sets.
         int newId = -1;
@@ -232,6 +233,28 @@ public:
             if (!query.nextResult())
                 break;
         }
+=======
+        // Some MySQL driver builds return an initial "OK" result before the
+        // stored procedure's SELECT. Move forward until we find a SELECT result.
+        skipToResultSet(query);
+
+        int newId = -1;
+        double cost = 0.0;
+
+        if (query.isSelect()) {
+            // Expecting stored procedure to SELECT: LAST_INSERT_ID(), v_total_cost
+            if (query.next()) {
+                QVariant vId = query.value(0);
+                QVariant vCost = query.value(1);
+                if (!vId.isNull()) newId = vId.toInt();
+                if (!vCost.isNull()) cost = vCost.toDouble();
+            }
+        }
+
+        // Drain any remaining result sets so connection is clean for next use
+        while (query.nextResult()) {}
+        query.finish();
+>>>>>>> ca698f8db0d42bcc37901d391e3f7656057db224
 
         // Drain any further result sets on the CALL to leave the connection clean.
         while (query.nextResult()) {}
